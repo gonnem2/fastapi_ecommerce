@@ -16,22 +16,37 @@ router = APIRouter(
 
 
 @router.get("/", response_model=List[ProductSchema], status_code=status.HTTP_200_OK)
-async def get_all_products(db: Annotated[Session, Depends(get_db)]) -> List[ProductSchema]:
+async def get_all_products(
+    db: Annotated[Session, Depends(get_db)],
+) -> List[ProductSchema]:
     """
     Возвращает список всех товаров.
     """
-    stmt = select(Product).where(Product.is_active == True)
+    stmt = (
+        select(Product)
+        .join(Category)
+        .where(
+            Product.is_active == True,
+            Product.stock > 0,
+            Category.is_active == True,
+        )
+    )
     result = db.scalars(stmt).all()
 
     return list(result)
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=ProductSchema)
-async def create_product(product: Annotated[ProductCreate, Body(...)], db: Annotated[Session, Depends(get_db)]) -> ProductSchema:
+async def create_product(
+    product: Annotated[ProductCreate, Body(...)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ProductSchema:
     """
     Создаёт новый товар.
     """
-    stmt_category_check = select(Category).where(Category.id == product.category_id)
+    stmt_category_check = select(Category).where(
+        Category.id == product.category_id, Category.is_active == True
+    )
     if not db.scalar(stmt_category_check):
         raise HTTPException(status_code=400, detail="Category not found")
 
@@ -42,51 +57,81 @@ async def create_product(product: Annotated[ProductCreate, Body(...)], db: Annot
     return new_product
 
 
-@router.get("/category/{category_id}", status_code=status.HTTP_200_OK, response_model=List[ProductSchema])
-async def get_products_by_category(category_id: int, db: Annotated[Session, Depends(get_db)]) -> ProductSchema:
+@router.get(
+    "/category/{category_id}",
+    status_code=status.HTTP_200_OK,
+    response_model=List[ProductSchema],
+)
+async def get_products_by_category(
+    category_id: int, db: Annotated[Session, Depends(get_db)]
+) -> ProductSchema:
     """
     Возвращает список товаров в указанной категории по её ID.
     """
 
-    stmt_category_check = select(Category).where(Category.id == category_id)
+    stmt_category_check = select(Category).where(
+        Category.id == category_id,
+        Category.is_active == True,
+    )
     if not db.scalar(stmt_category_check):
         raise HTTPException(status_code=403, detail="Category not found")
 
-    stmt = select(Product).where(Product.category_id == category_id, Product.is_active == True)
+    stmt = select(Product).where(
+        Product.category_id == category_id, Product.is_active == True
+    )
     result = db.scalars(stmt).all()
     return list(result)
 
 
-
-@router.get("/{product_id}", response_model=ProductSchema, status_code=status.HTTP_200_OK)
-async def get_product(product_id: int, db: Annotated[Session, Depends(get_db)]) -> ProductSchema:
+@router.get(
+    "/{product_id}", response_model=ProductSchema, status_code=status.HTTP_200_OK
+)
+async def get_product(
+    product_id: int, db: Annotated[Session, Depends(get_db)]
+) -> ProductSchema:
     """
     Возвращает детальную информацию о товаре по его ID.
     """
-    stmt = select(Product).where(Product.id == product_id)
+    stmt = (
+        select(Product)
+        .join(Category)
+        .where(
+            Product.id == product_id,
+            Product.is_active == True,
+            Category.is_active == True,
+        )
+    )
     result = db.scalars(stmt).first()
-    if not result.is_active:
+    if not result:
         raise HTTPException(status_code=404, detail="Product not found")
     return result
 
 
 @router.put("/{product_id}")
-async def update_product(product_id: int, db: Annotated[Session, Depends(get_db)], product: Annotated[ProductCreate, Body(...)]) -> ProductSchema:
+async def update_product(
+    product_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    product: Annotated[ProductCreate, Body(...)],
+) -> ProductSchema:
     """
     Обновляет товар по его ID.
     """
-    stmt_product_check = select(Product).where(Product.id == product_id)
-    if not db.scalar(stmt_product_check):
+    stmt_product_check = select(Product).where(
+        Product.id == product_id, Product.is_active == True
+    )
+    db_product = db.scalars(stmt_product_check).first()
+    if not db_product:
         raise HTTPException(status_code=404, detail="Product not found")
 
-    stmt_category_check = select(Category).where(Category.id == product.category_id)
+    stmt_category_check = select(Category).where(
+        Category.id == product.category_id, Category.is_active == True
+    )
     if not db.scalar(stmt_category_check):
         raise HTTPException(status_code=404, detail="Category not found")
 
-    stmt = select(Product).where(Product.id == product_id)
-    db_product = db.scalar(stmt)
-    for key, value in product.model_dump().items():
-        setattr(db_product, key, value)
+    db.execute(
+        update(Product).where(Product.id == product_id).values(**product.model_dump())
+    )
     db.commit()
     db.refresh(db_product)
     return db_product
@@ -97,11 +142,14 @@ async def delete_product(product_id: int, db: Annotated[Session, Depends(get_db)
     """
     Удаляет товар по его ID.
     """
-    stmt_product_check = select(Product).where(Product.id == product_id)
-    if not (product := db.scalar(stmt_product_check)):
-        raise HTTPException(status_code=404, detail="Product not found")
-    product.is_active = False
-    db.commit()
-    db.refresh(product)
-    return product
+    stmt_product_check = select(Product).where(
+        Product.id == product_id, Product.is_active == True
+    )
+    product = db.scalars(stmt_product_check).first()
 
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    db.execute(update(Product).where(Product.id == product_id).values(is_active=False))
+    db.commit()
+
+    return {"status": "success", "message": "Product marked as inactive"}
