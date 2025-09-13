@@ -64,7 +64,7 @@ async def create_product(
 )
 async def get_products_by_category(
     category_id: int, db: Annotated[AsyncSession, Depends(get_db)]
-) -> ProductSchema:
+) -> List[ProductSchema]:
     """
     Возвращает список товаров в указанной категории по её ID.
     """
@@ -73,14 +73,14 @@ async def get_products_by_category(
         Category.id == category_id,
         Category.is_active == True,
     )
-    if not db.scalar(stmt_category_check):
+    if not await db.scalar(stmt_category_check):
         raise HTTPException(status_code=403, detail="Category not found")
 
     stmt = select(Product).where(
         Product.category_id == category_id, Product.is_active == True
     )
-    result = db.scalars(stmt).all()
-    return list(result)
+    result = await db.scalars(stmt)
+    return list(result.all())
 
 
 @router.get(
@@ -101,7 +101,8 @@ async def get_product(
             Category.is_active == True,
         )
     )
-    result = db.scalars(stmt).first()
+    result = await db.scalars(stmt)
+    result = result.first()
     if not result:
         raise HTTPException(status_code=404, detail="Product not found")
     return result
@@ -119,7 +120,8 @@ async def update_product(
     stmt_product_check = select(Product).where(
         Product.id == product_id, Product.is_active == True
     )
-    db_product = db.scalars(stmt_product_check).first()
+    result = await db.scalars(stmt_product_check)
+    db_product = result.first()
     if not db_product:
         raise HTTPException(status_code=404, detail="Product not found")
 
@@ -145,7 +147,8 @@ async def delete_product(product_id: int, db: Annotated[AsyncSession, Depends(ge
     stmt_product_check = select(Product).where(
         Product.id == product_id, Product.is_active == True
     )
-    product = db.scalars(stmt_product_check).first()
+    result = await db.scalars(stmt_product_check)
+    product = result.first()
 
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -153,5 +156,5 @@ async def delete_product(product_id: int, db: Annotated[AsyncSession, Depends(ge
         update(Product).where(Product.id == product_id).values(is_active=False)
     )
     await db.commit()
-
-    return {"status": "success", "message": "Product marked as inactive"}
+    await db.refresh(product)
+    return product
