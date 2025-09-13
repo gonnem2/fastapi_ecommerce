@@ -2,7 +2,7 @@ from typing import Annotated, List
 
 from fastapi import APIRouter, status, Depends, HTTPException, Body
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db_depends import get_db
 from app.models import Category, Product
@@ -17,7 +17,7 @@ router = APIRouter(
 
 @router.get("/", response_model=List[ProductSchema], status_code=status.HTTP_200_OK)
 async def get_all_products(
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> List[ProductSchema]:
     """
     Возвращает список всех товаров.
@@ -31,15 +31,15 @@ async def get_all_products(
             Category.is_active == True,
         )
     )
-    result = db.scalars(stmt).all()
+    result = await db.scalars(stmt)
 
-    return list(result)
+    return list(result.all())
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=ProductSchema)
 async def create_product(
     product: Annotated[ProductCreate, Body(...)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ProductSchema:
     """
     Создаёт новый товар.
@@ -47,13 +47,13 @@ async def create_product(
     stmt_category_check = select(Category).where(
         Category.id == product.category_id, Category.is_active == True
     )
-    if not db.scalar(stmt_category_check):
+    if not await db.scalar(stmt_category_check):
         raise HTTPException(status_code=400, detail="Category not found")
 
     new_product = Product(**product.model_dump())
     db.add(new_product)
-    db.commit()
-    db.refresh(new_product)
+    await db.commit()
+    await db.refresh(new_product)
     return new_product
 
 
@@ -63,7 +63,7 @@ async def create_product(
     response_model=List[ProductSchema],
 )
 async def get_products_by_category(
-    category_id: int, db: Annotated[Session, Depends(get_db)]
+    category_id: int, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> ProductSchema:
     """
     Возвращает список товаров в указанной категории по её ID.
@@ -87,7 +87,7 @@ async def get_products_by_category(
     "/{product_id}", response_model=ProductSchema, status_code=status.HTTP_200_OK
 )
 async def get_product(
-    product_id: int, db: Annotated[Session, Depends(get_db)]
+    product_id: int, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> ProductSchema:
     """
     Возвращает детальную информацию о товаре по его ID.
@@ -110,7 +110,7 @@ async def get_product(
 @router.put("/{product_id}")
 async def update_product(
     product_id: int,
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     product: Annotated[ProductCreate, Body(...)],
 ) -> ProductSchema:
     """
@@ -129,16 +129,16 @@ async def update_product(
     if not db.scalar(stmt_category_check):
         raise HTTPException(status_code=404, detail="Category not found")
 
-    db.execute(
+    await db.execute(
         update(Product).where(Product.id == product_id).values(**product.model_dump())
     )
-    db.commit()
-    db.refresh(db_product)
+    await db.commit()
+    await db.refresh(db_product)
     return db_product
 
 
 @router.delete("/{product_id}")
-async def delete_product(product_id: int, db: Annotated[Session, Depends(get_db)]):
+async def delete_product(product_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
     """
     Удаляет товар по его ID.
     """
@@ -149,7 +149,9 @@ async def delete_product(product_id: int, db: Annotated[Session, Depends(get_db)
 
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
-    db.execute(update(Product).where(Product.id == product_id).values(is_active=False))
-    db.commit()
+    await db.execute(
+        update(Product).where(Product.id == product_id).values(is_active=False)
+    )
+    await db.commit()
 
     return {"status": "success", "message": "Product marked as inactive"}
