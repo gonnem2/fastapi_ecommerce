@@ -2,6 +2,7 @@ from sqlalchemy import String, Boolean, Float, Integer, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.models.user import User
 from app.schemas import Category
 
 
@@ -18,7 +19,10 @@ class Product(Base):
     category_id: Mapped[int] = mapped_column(
         ForeignKey("categories.id"), nullable=False
     )
-
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     category: Mapped["Category"] = relationship(
         back_populates="products", uselist=False
+    )
+    user: Mapped["User"] = relationship(
+        "User", back_populates="products", uselist=False
     )
