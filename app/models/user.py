@@ -11,6 +11,7 @@ import enum
 class UserRole(enum.Enum):
     Buyer = "buyer"
     Seller = "seller"
+    Admin = "admin"
 
 
 class User(Base):
@@ -26,4 +27,9 @@ class User(Base):
         Enum(UserRole, name="user_role"), nullable=False
     )
 
-    products: Mapped[List["Product"]] = relationship("Product", back_populates="user")
+    products: Mapped[List["Product"]] = relationship(
+        "Product",
+        back_populates="user",
+    )
+
+    reviews: Mapped[List["Review"]] = relationship(back_populates="user")

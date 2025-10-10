@@ -1,4 +1,7 @@
-from sqlalchemy import String, Boolean, Float, Integer, ForeignKey
+from typing import List
+from decimal import Decimal
+
+from sqlalchemy import String, Boolean, Float, Integer, ForeignKey, Numeric
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -20,9 +23,12 @@ class Product(Base):
         ForeignKey("categories.id"), nullable=False
     )
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    rating: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, default=0.0)
+
     category: Mapped["Category"] = relationship(
         back_populates="products", uselist=False
     )
     user: Mapped["User"] = relationship(
         "User", back_populates="products", uselist=False
     )
+    reviews: Mapped[List["Review"]] = relationship(back_populates="product")

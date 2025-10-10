@@ -4,9 +4,11 @@ from fastapi import APIRouter, status, Depends, HTTPException, Body
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import get_current_seller
 from app.db_depends import get_db
 from app.models import Category, Product
 from app.schemas import ProductCreate, Product as ProductSchema
+from app.models.user import User as UserModel
 
 # Создаём маршрутизатор для товаров
 router = APIRouter(
@@ -40,6 +42,7 @@ async def get_all_products(
 async def create_product(
     product: Annotated[ProductCreate, Body(...)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: UserModel = Depends(get_current_seller),
 ) -> ProductSchema:
     """
     Создаёт новый товар.
@@ -50,7 +53,7 @@ async def create_product(
     if not await db.scalar(stmt_category_check):
         raise HTTPException(status_code=400, detail="Category not found")
 
-    new_product = Product(**product.model_dump())
+    new_product = Product(**product.model_dump(), user_id=current_user.id)
     db.add(new_product)
     await db.commit()
     await db.refresh(new_product)
@@ -113,6 +116,7 @@ async def update_product(
     product_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
     product: Annotated[ProductCreate, Body(...)],
+    current_user: UserModel = Depends(get_current_seller),
 ) -> ProductSchema:
     """
     Обновляет товар по его ID.
@@ -140,13 +144,18 @@ async def update_product(
 
 
 @router.delete("/{product_id}")
-async def delete_product(product_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+async def delete_product(
+    product_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: UserModel = Depends(get_current_seller),
+):
     """
     Удаляет товар по его ID.
     """
     stmt_product_check = select(Product).where(
         Product.id == product_id, Product.is_active == True
     )
+
     result = await db.scalars(stmt_product_check)
     product = result.first()
 

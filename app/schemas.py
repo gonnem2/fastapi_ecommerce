@@ -1,4 +1,8 @@
-from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from datetime import datetime
+from decimal import Decimal
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
 from typing import Optional
 
 from app.models.user import UserRole
@@ -68,6 +72,7 @@ class Product(BaseModel):
     stock: int = Field(description="Количество товара на складе")
     category_id: int = Field(description="ID категории")
     is_active: bool = Field(description="Активность товара")
+    rating: Decimal
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -75,7 +80,7 @@ class Product(BaseModel):
 class UserCreate(BaseModel):
 
     email: EmailStr = Field(description="Email пользователя")
-    password: str = Field(min_length=8, description="Пароль (минимум 8 символов)")
+    password: str = Field(min_length=3, description="Пароль (минимум 8 символов)")
     role: UserRole = Field(
         default=UserRole.Buyer, description="Роль: 'buyer' или 'seller'"
     )
@@ -87,3 +92,21 @@ class User(BaseModel):
     is_active: bool
     role: str
     model_config = ConfigDict(from_attributes=True)
+
+
+class Review(BaseModel):
+    id: int
+    user_id: int
+    product_id: int
+    comment: str
+    comment_date: datetime
+    grade: int
+    is_active: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ReviewCreate(BaseModel):
+    product_id: int
+    comment: str
+    grade: int = Field(ge=1, le=5, description="Grade from 1 to 5")
