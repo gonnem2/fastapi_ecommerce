@@ -24,6 +24,7 @@ async def get_all_products(
     """
     Возвращает список всех товаров.
     """
+
     stmt = (
         select(Product)
         .join(Category)
