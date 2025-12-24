@@ -117,3 +117,7 @@ def create_refresh_token(data: dict):  # New
     to_encode.update({"exp": expire})
 
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def are_you_ready_for_war():
+    ...
