@@ -111,6 +111,9 @@ def create_refresh_token(data: dict):  # New
     Создаёт рефреш-токен с длительным сроком действия.
     """
     to_encode = data.copy()
+
     expire = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+
     to_encode.update({"exp": expire})
+
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
